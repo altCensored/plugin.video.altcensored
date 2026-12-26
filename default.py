@@ -12,7 +12,7 @@ import xbmcplugin
 
 BASE, HANDLE = sys.argv[0], int(sys.argv[1])
 API = 'https://altcensored.com/api/v1'
-AGENT = 'plugin.video.altcensored/0.8.0'
+AGENT = 'plugin.video.altcensored/0.9.0'
 PER_PAGE = 50
 VIDEO_INFO = 'thumbnail,description,viewcount'
 CHANNEL_INFO = 'thumbnail,description'
@@ -114,14 +114,33 @@ def add_channel(c):
 
 def menu():
     xbmcplugin.setPluginCategory(HANDLE, 'version ' + xbmcaddon.Addon().getAddonInfo('version'))
-    add_folder('Videos', menu='videos')
-    add_folder('Channels All', menu='channels')
-    add_folder('Channels Deleted', menu='channels', deleted=1)
-    add_folder('Popular playlists', playlists='list', sort='popular')
-    add_folder('Newest playlists', playlists='list', sort='newest')
-    add_folder('My playlists', playlists='mine')
+    for label in ('Videos', 'Channels', 'Playlists'):
+        add_folder(label, menu=label.lower())
     xbmcplugin.addDirectoryItem(HANDLE, link(search='ask'), xbmcgui.ListItem(label='Search'), False)
     xbmcplugin.endOfDirectory(HANDLE)
+
+
+def channels_menu():
+    add_folder('Channels All', menu='sorts')
+    add_folder('Channels Deleted', menu='sorts', deleted=1)
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def playlists_menu():
+    add_folder('Newest', playlists='list', sort='newest')
+    add_folder('Popular', playlists='list', sort='popular')
+    add_folder('My Playlists', playlists='mine')
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def section(params):
+    """The name shown beside Kodi's own "Videos" heading on channel and playlist screens."""
+    kinds = (params.get('menu'), params.get('list'), params.get('type'))
+    if 'channel' in params or 'channels' in kinds or 'sorts' in kinds:
+        return 'Channels'
+    if 'playlists' in params or 'playlist' in params or 'playlists' in kinds:
+        return 'Playlists'
+    return None
 
 
 def sort_menu(kind, deleted=None):
@@ -306,6 +325,8 @@ def play(video_id, queued=False):
 
 def main():
     params = dict(parse_qsl(sys.argv[2].lstrip('?')))
+    if section(params):
+        xbmcplugin.setPluginCategory(HANDLE, section(params))
     if 'search' in params:
         ask_search()
     elif 'q' in params:
@@ -320,8 +341,14 @@ def main():
         playlists(params['playlists'], params.get('sort', 'newest'), int(params.get('page', 1)))
     elif 'playlist' in params:
         playlist(params['playlist'], int(params.get('page', 1)))
-    elif 'menu' in params:
-        sort_menu(params['menu'], params.get('deleted'))
+    elif params.get('menu') == 'videos':
+        sort_menu('videos')
+    elif params.get('menu') == 'channels':
+        channels_menu()
+    elif params.get('menu') == 'playlists':
+        playlists_menu()
+    elif params.get('menu') == 'sorts':
+        sort_menu('channels', params.get('deleted'))
     elif 'list' in params:
         listing(params['list'], params['sort'], int(params.get('page', 1)), params.get('channel'),
                 params.get('deleted'))
