@@ -12,7 +12,7 @@ import xbmcplugin
 
 BASE, HANDLE = sys.argv[0], int(sys.argv[1])
 API = 'https://altcensored.com/api/v1'
-AGENT = 'plugin.video.altcensored/0.7.0'
+AGENT = 'plugin.video.altcensored/0.8.0'
 PER_PAGE = 50
 VIDEO_INFO = 'thumbnail,description,viewcount'
 CHANNEL_INFO = 'thumbnail,description'
@@ -114,15 +114,23 @@ def add_channel(c):
 
 def menu():
     xbmcplugin.setPluginCategory(HANDLE, 'version ' + xbmcaddon.Addon().getAddonInfo('version'))
-    for label, kind, sort in (('Latest videos', 'videos', 'latest'), ('Newest videos', 'videos', 'newest'),
-                              ('Popular videos', 'videos', 'popular'), ('Trending videos', 'videos', 'trending'),
-                              ('Latest channels', 'channels', 'latest'), ('Newest channels', 'channels', 'newest'),
-                              ('Popular channels', 'channels', 'popular')):
-        add_folder(label, list=kind, sort=sort)
+    add_folder('Videos', menu='videos')
+    add_folder('Channels All', menu='channels')
+    add_folder('Channels Deleted', menu='channels', deleted=1)
     add_folder('Popular playlists', playlists='list', sort='popular')
     add_folder('Newest playlists', playlists='list', sort='newest')
     add_folder('My playlists', playlists='mine')
     xbmcplugin.addDirectoryItem(HANDLE, link(search='ask'), xbmcgui.ListItem(label='Search'), False)
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def sort_menu(kind, deleted=None):
+    """The orders of the videos folder or of one of the two channel folders."""
+    for sort in ('latest', 'newest', 'popular') + (('trending',) if kind == 'videos' else ()):
+        params = {'list': kind, 'sort': sort}
+        if deleted:
+            params['deleted'] = deleted
+        add_folder(sort.title(), **params)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
@@ -132,11 +140,14 @@ def channel_menu(channel_id):
     xbmcplugin.endOfDirectory(HANDLE)
 
 
-def listing(kind, sort, page, channel_id=None):
+def listing(kind, sort, page, channel_id=None, deleted=None):
     """One page of videos or channels, in the server's order."""
     path = f'/channels/{quote(channel_id, safe="")}/videos' if channel_id else f'/{kind}/list'
     columns = VIDEO_INFO if kind == 'videos' else CHANNEL_INFO
-    rows = api(f'{path}?{urlencode({"sort": sort, "page": page, "columns": columns})}')
+    query = {'sort': sort, 'page': page, 'columns': columns}
+    if deleted:
+        query['deleted'] = deleted
+    rows = api(f'{path}?{urlencode(query)}')
     if rows is None:
         xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
         return
@@ -154,6 +165,8 @@ def listing(kind, sort, page, channel_id=None):
         more = {'list': kind, 'sort': sort, 'page': page + 1}
         if channel_id:
             more['channel'] = channel_id
+        if deleted:
+            more['deleted'] = deleted
         add_folder('Next page', **more)
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -307,8 +320,11 @@ def main():
         playlists(params['playlists'], params.get('sort', 'newest'), int(params.get('page', 1)))
     elif 'playlist' in params:
         playlist(params['playlist'], int(params.get('page', 1)))
+    elif 'menu' in params:
+        sort_menu(params['menu'], params.get('deleted'))
     elif 'list' in params:
-        listing(params['list'], params['sort'], int(params.get('page', 1)), params.get('channel'))
+        listing(params['list'], params['sort'], int(params.get('page', 1)), params.get('channel'),
+                params.get('deleted'))
     elif 'channel' in params:
         channel_menu(params['channel'])
     else:
