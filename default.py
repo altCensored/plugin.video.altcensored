@@ -12,7 +12,7 @@ import xbmcplugin
 
 BASE, HANDLE = sys.argv[0], int(sys.argv[1])
 API = 'https://altcensored.com/api/v1'
-AGENT = 'plugin.video.altcensored/0.6.4'
+AGENT = 'plugin.video.altcensored/0.7.0'
 PER_PAGE = 50
 VIDEO_INFO = 'thumbnail,description,viewcount'
 CHANNEL_INFO = 'thumbnail,description'
@@ -23,7 +23,7 @@ def notify(message):
     xbmcgui.Dialog().ok('altCensored', message)
 
 
-def api(path):
+def api(path, say=notify):
     """The JSON answer, or None after telling the user what went wrong."""
     key = xbmcaddon.Addon().getSetting('api_key').strip()
     if not key:
@@ -34,12 +34,16 @@ def api(path):
             return json.load(r)
     except HTTPError as e:
         try:
-            notify(json.load(e)['message'])
+            say(json.load(e)['message'])
         except (ValueError, KeyError):
-            notify(f'The server answered {e.code}.')
+            say(f'The server answered {e.code}.')
     except (URLError, OSError, ValueError) as e:
-        notify(f'Cannot reach altCensored: {e}')
+        say(f'Cannot reach altCensored: {e}')
     return None
+
+
+def toast(message):
+    xbmcgui.Dialog().notification('altCensored', message)
 
 
 def find_file(url):
@@ -138,6 +142,9 @@ def listing(kind, sort, page, channel_id=None):
         return
     if kind == 'videos':
         xbmcplugin.setContent(HANDLE, 'videos')
+    if channel_id and playable(rows):
+        xbmcplugin.addDirectoryItem(HANDLE, link(play_page=channel_id, sort=sort, page=page),
+                                    xbmcgui.ListItem(label='Play all'), False)
     for row in rows:
         if kind == 'channels':
             add_channel(row)
@@ -187,26 +194,53 @@ def playlist(playlist_id, page):
     xbmcplugin.endOfDirectory(HANDLE)
 
 
-def play_all(playlist_id):
+def add_to_queue(queue, rows):
     """Queue add-on addresses: each video's file is looked up when its turn comes."""
+    for row in playable(rows):
+        title = row['title'] or row['id']
+        item = xbmcgui.ListItem(label=title)
+        item.getVideoInfoTag().setTitle(title)
+        item.setProperty('IsPlayable', 'true')
+        queue.add(link(play=row['id'], queued=1), item)
+
+
+def new_queue():
     queue = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
     queue.clear()
+    return queue
+
+
+def start(queue):
+    if queue.size():
+        xbmc.Player().play(queue)
+
+
+def play_all(playlist_id):
+    queue = new_queue()
     page = 1
     while True:
         rows = playlist_rows(playlist_id, page)
         if rows is None:
             return
-        for row in playable(rows):
-            title = row['title'] or row['id']
-            item = xbmcgui.ListItem(label=title)
-            item.getVideoInfoTag().setTitle(title)
-            item.setProperty('IsPlayable', 'true')
-            queue.add(link(play=row['id']), item)
+        add_to_queue(queue, rows)
         if len(rows) < PER_PAGE:
             break
         page += 1
-    if queue.size():
-        xbmc.Player().play(queue)
+    start(queue)
+
+
+def channel_rows(channel_id, sort, page):
+    query = urlencode({'sort': sort, 'page': page, 'columns': VIDEO_INFO})
+    return api(f'/channels/{quote(channel_id, safe="")}/videos?{query}')
+
+
+def play_page(channel_id, sort, page):
+    """The 50 videos of one channel page: a big channel has thousands, too many to queue."""
+    rows = channel_rows(channel_id, sort, page)
+    if rows is not None:
+        queue = new_queue()
+        add_to_queue(queue, rows)
+        start(queue)
 
 
 def ask_search():
@@ -248,11 +282,12 @@ def search(q, kind=None, page=1):
     xbmcplugin.endOfDirectory(HANDLE)
 
 
-def play(video_id):
-    answer = api(f'/videos/{quote(video_id, safe="")}/play')
+def play(video_id, queued=False):
+    say = toast if queued else notify
+    answer = api(f'/videos/{quote(video_id, safe="")}/play', say)
     url = find_file(answer['url']) if answer else None
     if answer and url is None:
-        notify('No playable file found.')
+        say('No playable file found.')
     xbmcplugin.setResolvedUrl(HANDLE, url is not None, xbmcgui.ListItem(path=url or '', offscreen=True))
 
 
@@ -262,8 +297,10 @@ def main():
         ask_search()
     elif 'q' in params:
         search(params['q'], params.get('type'), int(params.get('page', 1)))
+    elif 'play_page' in params:
+        play_page(params['play_page'], params['sort'], int(params['page']))
     elif 'play' in params:
-        play(params['play'])
+        play(params['play'], 'queued' in params)
     elif 'play_all' in params:
         play_all(params['play_all'])
     elif 'playlists' in params:
