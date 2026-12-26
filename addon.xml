@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="plugin.video.altcensored" name="altCensored" version="0.6.4" provider-name="">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="default.py">
+    <provides>video</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Play videos held by altCensored</summary>
+    <description lang="en_GB">Videos, channels and playlists. Needs a free API key from altcensored.com (Settings, User).</description>
+    <platform>all</platform>
+    <license>GPL-3.0-only</license>
+    <website>https://altcensored.com</website>
+    <assets>
+      <icon>resources/logo.png</icon>
+    </assets>
+  </extension>
+</addon>
