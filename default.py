@@ -12,7 +12,7 @@ import xbmcplugin
 
 BASE, HANDLE = sys.argv[0], int(sys.argv[1])
 API = 'https://altcensored.com/api/v1'
-AGENT = 'plugin.video.altcensored/0.7.0'
+AGENT = 'plugin.video.altcensored/0.9.0'
 PER_PAGE = 50
 VIDEO_INFO = 'thumbnail,description,viewcount'
 CHANNEL_INFO = 'thumbnail,description'
@@ -114,15 +114,42 @@ def add_channel(c):
 
 def menu():
     xbmcplugin.setPluginCategory(HANDLE, 'version ' + xbmcaddon.Addon().getAddonInfo('version'))
-    for label, kind, sort in (('Latest videos', 'videos', 'latest'), ('Newest videos', 'videos', 'newest'),
-                              ('Popular videos', 'videos', 'popular'), ('Trending videos', 'videos', 'trending'),
-                              ('Latest channels', 'channels', 'latest'), ('Newest channels', 'channels', 'newest'),
-                              ('Popular channels', 'channels', 'popular')):
-        add_folder(label, list=kind, sort=sort)
-    add_folder('Popular playlists', playlists='list', sort='popular')
-    add_folder('Newest playlists', playlists='list', sort='newest')
-    add_folder('My playlists', playlists='mine')
+    for label in ('Videos', 'Channels', 'Playlists'):
+        add_folder(label, menu=label.lower())
     xbmcplugin.addDirectoryItem(HANDLE, link(search='ask'), xbmcgui.ListItem(label='Search'), False)
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def channels_menu():
+    add_folder('Channels All', menu='sorts')
+    add_folder('Channels Deleted', menu='sorts', deleted=1)
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def playlists_menu():
+    add_folder('Newest', playlists='list', sort='newest')
+    add_folder('Popular', playlists='list', sort='popular')
+    add_folder('My Playlists', playlists='mine')
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def section(params):
+    """The name shown beside Kodi's own "Videos" heading on channel and playlist screens."""
+    kinds = (params.get('menu'), params.get('list'), params.get('type'))
+    if 'channel' in params or 'channels' in kinds or 'sorts' in kinds:
+        return 'Channels'
+    if 'playlists' in params or 'playlist' in params or 'playlists' in kinds:
+        return 'Playlists'
+    return None
+
+
+def sort_menu(kind, deleted=None):
+    """The orders of the videos folder or of one of the two channel folders."""
+    for sort in ('latest', 'newest', 'popular') + (('trending',) if kind == 'videos' else ()):
+        params = {'list': kind, 'sort': sort}
+        if deleted:
+            params['deleted'] = deleted
+        add_folder(sort.title(), **params)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
@@ -132,11 +159,14 @@ def channel_menu(channel_id):
     xbmcplugin.endOfDirectory(HANDLE)
 
 
-def listing(kind, sort, page, channel_id=None):
+def listing(kind, sort, page, channel_id=None, deleted=None):
     """One page of videos or channels, in the server's order."""
     path = f'/channels/{quote(channel_id, safe="")}/videos' if channel_id else f'/{kind}/list'
     columns = VIDEO_INFO if kind == 'videos' else CHANNEL_INFO
-    rows = api(f'{path}?{urlencode({"sort": sort, "page": page, "columns": columns})}')
+    query = {'sort': sort, 'page': page, 'columns': columns}
+    if deleted:
+        query['deleted'] = deleted
+    rows = api(f'{path}?{urlencode(query)}')
     if rows is None:
         xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
         return
@@ -154,6 +184,8 @@ def listing(kind, sort, page, channel_id=None):
         more = {'list': kind, 'sort': sort, 'page': page + 1}
         if channel_id:
             more['channel'] = channel_id
+        if deleted:
+            more['deleted'] = deleted
         add_folder('Next page', **more)
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -293,6 +325,8 @@ def play(video_id, queued=False):
 
 def main():
     params = dict(parse_qsl(sys.argv[2].lstrip('?')))
+    if section(params):
+        xbmcplugin.setPluginCategory(HANDLE, section(params))
     if 'search' in params:
         ask_search()
     elif 'q' in params:
@@ -307,8 +341,17 @@ def main():
         playlists(params['playlists'], params.get('sort', 'newest'), int(params.get('page', 1)))
     elif 'playlist' in params:
         playlist(params['playlist'], int(params.get('page', 1)))
+    elif params.get('menu') == 'videos':
+        sort_menu('videos')
+    elif params.get('menu') == 'channels':
+        channels_menu()
+    elif params.get('menu') == 'playlists':
+        playlists_menu()
+    elif params.get('menu') == 'sorts':
+        sort_menu('channels', params.get('deleted'))
     elif 'list' in params:
-        listing(params['list'], params['sort'], int(params.get('page', 1)), params.get('channel'))
+        listing(params['list'], params['sort'], int(params.get('page', 1)), params.get('channel'),
+                params.get('deleted'))
     elif 'channel' in params:
         channel_menu(params['channel'])
     else:

@@ -3,7 +3,7 @@
 Browse, search and play videos held by [altCensored](https://altcensored.com) in Kodi 19 or later.
 
 - Latest, newest, popular and trending videos
-- Latest, newest and popular channels
+- Latest, newest and popular channels, all or deleted only
 - Public playlists and your own
 - "Play all" for a playlist, or for one page of a channel's videos
 - Search for videos, channels and playlists
