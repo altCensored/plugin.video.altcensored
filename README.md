@@ -4,7 +4,8 @@ Browse, search and play videos held by [altCensored](https://altcensored.com) in
 
 - Latest, newest, popular and trending videos
 - Latest, newest and popular channels
-- Public playlists and your own, with "Play all"
+- Public playlists and your own
+- "Play all" for a playlist, or for one page of a channel's videos
 - Search for videos, channels and playlists
 
 ## Install
